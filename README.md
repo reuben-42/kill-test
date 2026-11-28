@@ -50,11 +50,11 @@
 7. **Measured every turn:** F1, KL vs. prefill, and surprise.
 8. **Decision rules were written down before running** (`thresholds.json`), so the test was fair.
 
-## The graph
+## The graphs
 
 From `results.jsonl` (20 chats), saved in `analysis/`. Blue = segment-wise, red = naive.
 
-### Does error build up over a long chat? (`fig1_drift_vs_turn.png`)
+### 1. Does error build up over a long chat? (`fig1_drift_vs_turn.png`)
 
 ![Drift vs. turn](analysis/fig1_drift_vs_turn.png)
 
@@ -63,6 +63,16 @@ From `results.jsonl` (20 chats), saved in `analysis/`. Blue = segment-wise, red 
 - **Right, KL** (how differently the model thinks than when it re-reads): red climbs steadily from ~1 to ~12; blue stays flat near 0.5.
 - Red levels off on the left but not on the right because F1 has a ceiling: once answers are mostly wrong they can't get much worse, while KL keeps measuring the notes getting blurrier.
 - **Reading:** naive re-translation piles up errors; segment-wise pays a small fixed cost and doesn't build up. The right panel is the clearest picture of the result.
+
+### 2. Does the "surprise" warning sign go up before the notes get blurry? (`fig3_signal.png`)
+
+![Signal vs. upcoming drift](analysis/fig3_signal.png)
+
+- **Each dot:** one segment-wise turn of one chat (~1,000 dots).
+- **x-axis:** the warning sign: how surprised the model was by the new question, minus its own recent average (right = more surprised than usual).
+- **y-axis:** how blurry the notes actually got over the next 3 turns (average KL).
+- If the sign worked, the cloud would tilt up to the right. It is a shapeless blob around 0 with no tilt: **Spearman ρ = −0.01**.
+- **Reading:** the warning sign doesn't predict blur. It compares the model with its own recent average, so steady blur cancels out, and odd or hard questions raise surprise for reasons unrelated to the notes.
 
 ## How to run
 
