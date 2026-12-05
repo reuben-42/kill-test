@@ -46,6 +46,11 @@ def _surprise(logits, ids, start):
     return float(-lp.gather(1, tgt[:, None]).mean())
 
 
+def _measure(logits, seg, q_start):
+    """Everything we need from a forward pass, so the big [tokens x vocab] logits can be freed."""
+    return dict(last=logits[-1].clone(), surprise_q=_surprise(logits, seg, q_start), surprise_seg=_surprise(logits, seg, 0))
+
+
 @torch.no_grad()
 def _greedy(model, kv, last_logits, tok, max_new):
     out, nxt = [], int(last_logits.argmax())
@@ -141,7 +146,8 @@ def run_session(agents: dict, mappers: dict, session: dict, segs: list, order: l
         prefix = history.slice(0, native_prefix)
         logits, native[M] = forward(model, seg_ids, native[M])
         native_done[M] = t + 1
-        results["prefill"] = logits, native[M], {}
+        results["prefill"] = _measure(logits, seg, segs[t]["q_start"]), native[M], {}
+        del logits
 
         # --- segment-wise variants ---------------------------------------------------
         for c in own:
@@ -164,7 +170,8 @@ def run_session(agents: dict, mappers: dict, session: dict, segs: list, order: l
                     own[c][M] = patch_prefix(own[c][M], prefix)
             logits, own[c][M] = forward(model, seg_ids, own[c][M])
             own_done[c][M] = t + 1
-            results[c] = logits, own[c][M], info
+            results[c] = _measure(logits, seg, segs[t]["q_start"]), own[c][M], info
+            del logits
 
         # --- naive: re-translate the whole shared notebook at every handoff ----------
         for c in shared:
@@ -176,20 +183,21 @@ def run_session(agents: dict, mappers: dict, session: dict, segs: list, order: l
                     shared[c] = patch_prefix(shared[c], prefix)
             logits, shared[c] = forward(model, seg_ids, shared[c])
             shared_fmt[c] = M
-            results[c] = logits, shared[c], info
+            results[c] = _measure(logits, seg, segs[t]["q_start"]), shared[c], info
+            del logits
 
         # --- answers + measurements (prefill first, so the others compare against it) --
-        lp_ref = F.log_softmax(results["prefill"][0][-1], -1)
-        for c, (logits, kv, info) in results.items():
-            ans = _greedy(model, kv, logits[-1], tok, max_new)
+        lp_ref = F.log_softmax(results["prefill"][0]["last"], -1)
+        for c, (meas, kv, info) in results.items():
+            ans = _greedy(model, kv, meas["last"], tok, max_new)
             rec[f"{c}_answer"] = ans
             rec[f"{c}_f1"] = f1(ans, turn["gold"])
-            rec[f"{c}_surprise_q"] = _surprise(logits, seg, segs[t]["q_start"])
-            rec[f"{c}_surprise_seg"] = _surprise(logits, seg, 0)
+            rec[f"{c}_surprise_q"] = meas["surprise_q"]
+            rec[f"{c}_surprise_seg"] = meas["surprise_seg"]
             for k, v in info.items():
                 rec[f"{c}_{k}"] = v
             if c != "prefill":
-                lp = F.log_softmax(logits[-1], -1)
+                lp = F.log_softmax(meas["last"], -1)
                 rec[f"{c}_kl"] = float((lp_ref.exp() * (lp_ref - lp)).sum())
                 rec[f"{c}_top1_agree"] = bool(lp.argmax() == lp_ref.argmax())
                 rec[f"{c}_agree_f1"] = f1(ans, rec["prefill_answer"])
