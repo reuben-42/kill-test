@@ -39,10 +39,10 @@
 | **Oracle version** | The signal computed with information you wouldn't have in real use (prefill's own surprise): the best it could do |
 | **Paired growth** | Each chat's late drift minus its *own* early drift, so harder chats don't skew the result |
 
-## The experiment
+## The experiment (run v1)
 
 1. **Two models from the same family** whose notes have the same shape: Qwen3-0.6B and Qwen3-1.7B (one 12 GB GPU).
-2. **Built the translator:** both models read 64 web texts (FineWeb-Edu), and we learned a linear "dictionary" from one model's notes to the other's, in both directions.
+2. **Built the translator** (our own implementation of Heo et al.'s method, not their code): both models read 64 web texts (FineWeb-Edu), and we learned a linear "dictionary" from one model's notes to the other's, in both directions.
 3. **Built 20 long chats:** 4 CoQA stories glued together, up to 15 questions each, giving 48–60 turns.
 4. **The models alternate answering**, large model first.
 5. **Every chat was played 3 ways side by side:** prefill, segment-wise, naive.
@@ -52,11 +52,11 @@
 
 ## The graphs
 
-From `results.jsonl` (20 chats), saved in `analysis/`. Blue = segment-wise, red = naive.
+Run v1: `results/v1/results.jsonl` (20 chats), plots in `results/v1/analysis/`. Blue = segment-wise, red = naive.
 
 ### 1. Does error build up over a long chat? (`fig1_drift_vs_turn.png`)
 
-![Drift vs. turn](analysis/fig1_drift_vs_turn.png)
+![Drift vs. turn](results/v1/analysis/fig1_drift_vs_turn.png)
 
 - **x-axis:** turn (1–60). **Faint lines:** individual chats. **Bold lines:** average over the 20 chats (5-turn smoothing). **Dashed grey line:** turn 50, where "late" starts.
 - **Left, F1 drift** (points worse than always re-reading): single chats swing between −100 and +100 because one answer is often fully right or fully wrong, so read the bold lines. Red climbs from ~15 to ~50–60 by turn 20, then levels off; blue stays around 5–15.
@@ -66,13 +66,49 @@ From `results.jsonl` (20 chats), saved in `analysis/`. Blue = segment-wise, red 
 
 ### 2. Does the "surprise" warning sign go up before the notes get blurry? (`fig3_signal.png`)
 
-![Signal vs. upcoming drift](analysis/fig3_signal.png)
+![Signal vs. upcoming drift](results/v1/analysis/fig3_signal.png)
 
 - **Each dot:** one segment-wise turn of one chat (~1,000 dots).
 - **x-axis:** the warning sign: how surprised the model was by the new question, minus its own recent average (right = more surprised than usual).
 - **y-axis:** how blurry the notes actually got over the next 3 turns (average KL).
 - If the sign worked, the cloud would tilt up to the right. It is a shapeless blob around 0 with no tilt: **Spearman ρ = −0.01**.
 - **Reading:** the warning sign doesn't predict blur. It compares the model with its own recent average, so steady blur cancels out, and odd or hard questions raise surprise for reasons unrelated to the notes.
+
+## Paired growth test (run v1)
+
+Does drift actually **grow** during a chat? For each chat: its average drift in turns 41+ minus its own average in turns 1–10. Comparing each chat with itself cancels out "some chats are just harder". If the 95% CI includes 0, growth isn't proven.
+
+| | Growth in F1 drift (95% CI) | Growth in KL (95% CI) | Grows? |
+|---|---|---|---|
+| Segment-wise | +4.3 pp (−2.2 to +10.6) | +0.06 (−0.14 to +0.26) | **Not proven** |
+| Naive | +17.8 pp (+9.0 to +26.5) | +7.67 (+6.46 to +8.92) | **Yes** |
+
+Segment-wise translation costs about 9 pp from the start (average F1 drift +9.2 pp, CI +7.7 to +10.7) and then stays roughly level. Naive keeps getting worse.
+
+**Note on the decision:** the rule written before run v1 asked whether late drift was *large* (over 3 pp), not whether it *grows*, and printed PIVOT. With the corrected rule (does it grow?), the same data gives **DROP**. Both mean the same thing for the project: a smart refresh over long chats has nothing to fix. The corrected rule is in `thresholds.json` for run v2.
+
+## Caveats
+
+- **One small model pair** (Qwen3-0.6B ↔ 1.7B). Larger pairs may behave differently.
+- **Our own implementation** of Heo et al.'s translator, not their code, and not checked against their published results.
+- **Translator fit on 64 texts** (Heo et al. used 500). A better translator could shrink the ~9 pp cost.
+- **Only 20 chats.** Small differences between chats could be missed.
+- **The chat history uses the true answers** (teacher forcing), not the models' own answers, as a real chat would.
+- **KL can't be compared across model sizes**: a larger model's more confident predictions inflate it.
+- **Run v1's single-handoff check was broken**: it asked each story's first question with no example before it, so the 1.7B answered blanks (`____`, native F1 0.011) and `results/v1/handoff_report.json` is meaningless. Fixed for run v2.
+
+## Run v2: what changes (results pending)
+
+| Change | Why |
+|---|---|
+| **Positions 0–3 computed by the receiver:** the model about to answer makes its own notes for the first 4 tokens instead of using translated ones (`--native-prefix 4`) | Models park attention on the first tokens ("attention sinks"), so every later word depends on them, and their unusual values are likely translated badly |
+| **Control condition `sw_nofix`:** segment-wise without that fix, in the same run | Measures the fix's effect directly |
+| **`sw_doc`:** re-read the whole chat instead of receiving a translated page of 100+ tokens (a story). 4 re-reads per chat | Run v1's drift switched on exactly when a translated story was used |
+| **`sw_timer`:** re-read on fixed turns, the same number of times per chat as `sw_doc` (turns 12, 24, 36, 48 for a 60-turn chat) | Fair comparison: same number of re-reads, different timing |
+| **`check_handoff.py` asks the 3rd question**, with the story and first two Q&As as context | The v1 bug above; now matches the kill test's format |
+| **Decision rule asks whether drift grows** | See the note above |
+
+Six conditions in total: prefill, `sw_nofix`, `sw`, `nv`, `sw_doc`, `sw_timer`. Analysis adds `fig4_variants.png` (all segment-wise variants side by side, with tokens re-read) and two paired comparisons: fix vs. no fix, and re-read-after-a-long-page vs. timer.
 
 ## How to run
 
@@ -83,11 +119,11 @@ python -m pytest -q                                  # ~10 s on CPU, checks the 
 # 0. Agree on thresholds.json FIRST (what counts as drop / pivot / go). Don't change it after.
 python scripts/fit_mapper.py    --pair 4b-8b         # 1. fit translators: small->large and large->small
 python scripts/check_handoff.py --run runs/4b-8b     # 2. sanity check: does ONE handoff work?
-python scripts/run_kill_test.py --run runs/4b-8b     # 3. 20 chats x ~60 turns x 3 versions
-python scripts/analyze.py       --run runs/4b-8b     # 4. plots + DROP / PIVOT / GO
+python scripts/run_kill_test.py --run runs/4b-8b --results results_v2.jsonl   # 3. 20 chats x ~60 turns x 6 versions
+python scripts/analyze.py       --run runs/4b-8b --results results_v2.jsonl   # 4. plots + comparisons + decision
 ```
 
-Step 3 can be stopped and restarted; finished chats are skipped.
+Step 3 can be stopped and restarted; finished chats are skipped. Its settings are saved next to the results file, and restarting with different settings is refused, so old and new results never mix. Step 4 writes to `<run>/analysis_v2/`.
 
 ### Which model pair for your GPU
 
@@ -109,8 +145,8 @@ Results are the same; only speed changes. The 1.7B model on the CPU makes its tu
 ```bash
 python scripts/fit_mapper.py    --pair 0.6b-1.7b --devices cuda,cpu --group-size 1
 python scripts/check_handoff.py --run runs/0.6b-1.7b --mapper-dtype bfloat16 --mapper-device cuda
-python scripts/run_kill_test.py --run runs/0.6b-1.7b --mapper-dtype bfloat16 --mapper-device cuda
-python scripts/analyze.py       --run runs/0.6b-1.7b
+python scripts/run_kill_test.py --run runs/0.6b-1.7b --mapper-dtype bfloat16 --mapper-device cuda --results results_v2.jsonl
+python scripts/analyze.py       --run runs/0.6b-1.7b --results results_v2.jsonl
 ```
 
 - Fitting runs each model over the calibration texts **once** and keeps their notes on disk while it works:
@@ -123,7 +159,7 @@ python scripts/analyze.py       --run runs/0.6b-1.7b
 
 School home folders usually have a storage quota (check `quota -s`). Put the big files on the machine's local disk:
 `--cache-dir /tmp/$USER-cache --out /tmp/$USER-run`, then pass `--run /tmp/$USER-run` to the later steps.
-Copy `results.jsonl` and `analysis/` back home at the end, because `/tmp` can be wiped. Or use fewer texts with `--n-calib 32`.
+Copy the results file and analysis folder back home at the end, because `/tmp` can be wiped. Or use fewer texts with `--n-calib 32`.
 
 ### pytest crashes with `substitute_in_graph expects a function ... ansible`
 

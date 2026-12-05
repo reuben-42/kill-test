@@ -1,9 +1,10 @@
-"""Step 3: play long CoQA chats three ways (always re-read / segment-wise / naive).
+"""Step 3: play long CoQA chats several ways side by side (see killtest/runner.py).
 
-    python scripts/run_kill_test.py --run runs/4b-8b --n-sessions 20
+    python scripts/run_kill_test.py --run runs/4b-8b --results results_v2.jsonl
 
-Appends one line per turn to runs/<pair>/results.jsonl. Safe to stop and restart:
-finished chats are skipped.
+Appends one line per turn to <run>/<results>. Safe to stop and restart: finished chats
+are skipped. Settings are saved next to the results; restarting with different settings
+is refused, so old and new results never mix (use a new --results name instead).
 """
 import argparse
 import json
@@ -19,7 +20,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from killtest.data import load_coqa, make_sessions, tokenize_session  # noqa: E402
 from killtest.load import load_json, load_pair, save_json  # noqa: E402
 from killtest.mapper import Mapper  # noqa: E402
-from killtest.runner import run_session  # noqa: E402
+from killtest.runner import CONDITIONS, DEFAULT_CONDITIONS, run_session  # noqa: E402
 
 
 def main():
@@ -38,7 +39,14 @@ def main():
     ap.add_argument("--mapper-dtype", default="float32", choices=["float32", "bfloat16"],
                     help="bfloat16 halves the translators' memory (use it on small GPUs)")
     ap.add_argument("--mapper-device", help="put both translators here, e.g. 'cuda' (default: next to the receiving model)")
+    ap.add_argument("--conditions", default=",".join(DEFAULT_CONDITIONS),
+                    help=f"comma-separated, from: {', '.join(CONDITIONS)}")
+    ap.add_argument("--native-prefix", type=int, default=4,
+                    help="the receiver computes its own notes for this many first tokens (positions 0..N-1)")
+    ap.add_argument("--doc-tokens", type=int, default=100, help="a page at least this long counts as a long document")
+    ap.add_argument("--results", default="results.jsonl", help="results file name inside the run folder")
     a = ap.parse_args()
+    conditions = [c.strip() for c in a.conditions.split(",") if c.strip()]
 
     cfg = load_json(os.path.join(a.run, "run_config.json"))
     models, tok = load_pair(cfg["small"], cfg["large"], a.devices or cfg.get("devices"))
@@ -51,7 +59,18 @@ def main():
     sessions = make_sessions(load_coqa(a.split, a.coqa_file), a.n_sessions, a.stories_per_session, a.max_q, a.seed)
     save_json(dict(args=vars(a), sessions=sessions), os.path.join(a.run, "sessions.json"))
 
-    out_path = os.path.join(a.run, "results.jsonl")
+    out_path = os.path.join(a.run, a.results)
+    settings = dict(conditions=conditions, native_prefix=a.native_prefix, doc_tokens=a.doc_tokens, seed=a.seed,
+                    n_sessions=a.n_sessions, stories_per_session=a.stories_per_session, max_q=a.max_q,
+                    first=a.first, max_new=a.max_new, mapper_dtype=a.mapper_dtype)
+    settings_path = out_path + ".settings.json"
+    if os.path.exists(out_path):
+        old = load_json(settings_path) if os.path.exists(settings_path) else None
+        if old != settings:
+            raise SystemExit(f"{out_path} already holds results from different settings"
+                             f"{'' if old else ' (or from the first version of this script)'}.\n"
+                             f"Use a new name, e.g. --results results_v2.jsonl, so old and new results don't mix.")
+    save_json(settings, settings_path)
     done = set()
     if os.path.exists(out_path):
         with open(out_path) as f:
@@ -75,16 +94,15 @@ def main():
         order = [a.first if t % 2 == 0 else other[a.first] for t in range(len(segs))]
         recs = []
         with open(out_path, "a") as f:
-            for rec in run_session(models, mappers, sess, segs, order, tok, max_new=a.max_new):
+            for rec in run_session(models, mappers, sess, segs, order, tok, max_new=a.max_new, conditions=conditions,
+                                   native_prefix=a.native_prefix, doc_tokens=a.doc_tokens):
                 f.write(json.dumps(rec) + "\n"); f.flush()
                 recs.append(rec)
-        late = recs[len(recs) * 3 // 4:]
+        shown = [c for c in recs[0] if c.endswith("_f1") and not c.endswith("agree_f1")]
+        f1s = " ".join(f"{c[:-3]} {np.mean([r[c] for r in recs]):.2f}" for c in shown)
         print(f"chat {sess['session_id'] + 1}/{len(sessions)}: {len(recs)} turns, "
-              f"{sum(len(s['ids']) for s in segs)} tokens, {time.time() - t0:.0f}s | F1 prefill/sw/nv "
-              f"{np.mean([r['prefill_f1'] for r in recs]):.2f}/{np.mean([r['sw_f1'] for r in recs]):.2f}/"
-              f"{np.mean([r['nv_f1'] for r in recs]):.2f} | late KL sw {np.mean([r['sw_kl'] for r in late]):.3f} "
-              f"nv {np.mean([r['nv_kl'] for r in late]):.3f}")
-    print(f"\ndone. Next: python scripts/analyze.py --run {a.run}")
+              f"{sum(len(s['ids']) for s in segs)} tokens, {time.time() - t0:.0f}s | F1: {f1s}")
+    print(f"\ndone. Next: python scripts/analyze.py --run {a.run} --results {a.results}")
 
 
 if __name__ == "__main__":
