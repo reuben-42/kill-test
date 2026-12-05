@@ -1,0 +1,10 @@
+{
+  "_note": "Decision rules for run v2, written down BEFORE running it. Don't change them after seeing results. v2 change: DROP now asks whether drift GROWS (paired test), not whether it is large. Comparisons (positions 0-3 fix; re-read after a long page vs timer) count as a real difference only if their 95% CI excludes 0.",
+  "late_start_turn": 50,
+  "growth_early_turns": 10,
+  "growth_late_from_turn": 41,
+  "sessions_differ_p": 0.05,
+  "signal_window": 5,
+  "signal_horizon": 3,
+  "min_signal_spearman": 0.3
+}
