@@ -125,6 +125,16 @@ python scripts/analyze.py       --run runs/4b-8b --results results_v2.jsonl   # 
 
 Step 3 can be stopped and restarted; finished chats are skipped. Its settings are saved next to the results file, and restarting with different settings is refused, so old and new results never mix. Step 4 writes to `<run>/analysis_v2/`.
 
+### On a Slurm cluster (one job runs all four steps)
+
+```bash
+sbatch scripts/slurm_kill_test.sh        # from the repo folder on the login node; waits in the queue
+squeue -u $USER                          # PD = waiting, R = running
+tail -f kill-test-<jobid>.log            # watch progress
+```
+
+The job checks the GPU's memory first (stops if under 11 GB), works on the compute machine's own disk, and copies the results to `results/v2/` when it ends, even if a step fails. Settings: `VENV=~/my-env` (a Python environment to activate) and `PAIR=1.7b-4b`, e.g. `VENV=~/kt-env sbatch scripts/slurm_kill_test.sh`. If the compute machines have no internet, first run `python3 scripts/download_data.py --out data/` and download both models on the login node; the job then uses `data/` and the cached models.
+
 ### Which model pair for your GPU
 
 All pairs below are "matched-KV" (8 KV heads, head size 128), which the mapper needs. Same tokenizer, so pages line up token for token.
