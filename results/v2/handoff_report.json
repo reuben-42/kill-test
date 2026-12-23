@@ -1,0 +1,126 @@
+{
+  "S2L": {
+    "native_f1": 0.6817927170868348,
+    "translated_f1": 0.5651637047163363,
+    "retention": 0.8289377263094989,
+    "agree_f1": 0.5627717935659112,
+    "mean_kl": 1.1156543463096023,
+    "top1_agree": 0.62,
+    "question": 3,
+    "native_prefix": 4,
+    "examples": [
+      {
+        "native_answer": "To look at it, to visit the stores, to catch trains",
+        "translated_answer": "To see the trains, to see the buildings, to see the views, to see the people.",
+        "true_answer": "Some just come to look at it",
+        "native_f1": 0.47058823529411764,
+        "translated_f1": 0.10526315789473685,
+        "agree_f1": 0.3636363636363636,
+        "kl": 0.522448718547821,
+        "top1_agree": true
+      },
+      {
+        "native_answer": "three times a day",
+        "translated_answer": "Three times a day.",
+        "true_answer": "three",
+        "native_f1": 0.5,
+        "translated_f1": 0.5,
+        "agree_f1": 1.0,
+        "kl": 1.0865751504898071,
+        "top1_agree": false
+      },
+      {
+        "native_answer": "The students",
+        "translated_answer": "The students",
+        "true_answer": "a group of boys",
+        "native_f1": 0.0,
+        "translated_f1": 0.0,
+        "agree_f1": 1.0,
+        "kl": 0.35990557074546814,
+        "top1_agree": true
+      },
+      {
+        "native_answer": "He was a ship pilot on the Mississippi river for two years.",
+        "translated_answer": "He trained as a ship pilot on the Mississippi River for two years.",
+        "true_answer": "trained as a ship pilot",
+        "native_f1": 0.28571428571428575,
+        "translated_f1": 0.5333333333333333,
+        "agree_f1": 0.8571428571428572,
+        "kl": 2.2821853160858154,
+        "top1_agree": true
+      },
+      {
+        "native_answer": "Texas",
+        "translated_answer": "Texas",
+        "true_answer": "Texas,",
+        "native_f1": 1.0,
+        "translated_f1": 1.0,
+        "agree_f1": 1.0,
+        "kl": 0.013478625565767288,
+        "top1_agree": true
+      }
+    ]
+  },
+  "L2S": {
+    "native_f1": 0.6507666666666667,
+    "translated_f1": 0.4185895579613746,
+    "retention": 0.6432252593782327,
+    "agree_f1": 0.44105636392592906,
+    "mean_kl": 1.4207708232104779,
+    "top1_agree": 0.48,
+    "question": 3,
+    "native_prefix": 4,
+    "examples": [
+      {
+        "native_answer": "To catch the trains that enter and leave from the station",
+        "translated_answer": "People come to look at the buildings, to visit the stores, to catch the trains.",
+        "true_answer": "Some just come to look at it",
+        "native_f1": 0.125,
+        "translated_f1": 0.4210526315789474,
+        "agree_f1": 0.28571428571428575,
+        "kl": 1.3826563358306885,
+        "top1_agree": false
+      },
+      {
+        "native_answer": "three times a day",
+        "translated_answer": "three times a day",
+        "true_answer": "three",
+        "native_f1": 0.5,
+        "translated_f1": 0.5,
+        "agree_f1": 1.0,
+        "kl": 0.4688052535057068,
+        "top1_agree": true
+      },
+      {
+        "native_answer": "the students",
+        "translated_answer": "The rod",
+        "true_answer": "a group of boys",
+        "native_f1": 0.0,
+        "translated_f1": 0.0,
+        "agree_f1": 0.0,
+        "kl": 0.7363961935043335,
+        "top1_agree": false
+      },
+      {
+        "native_answer": "He trained as a ship pilot on the Mississippi river",
+        "translated_answer": "He trained as a ship pilot.",
+        "true_answer": "trained as a ship pilot",
+        "native_f1": 0.6666666666666666,
+        "translated_f1": 0.888888888888889,
+        "agree_f1": 0.7692307692307693,
+        "kl": 0.6855129599571228,
+        "top1_agree": true
+      },
+      {
+        "native_answer": "Texas",
+        "translated_answer": "Texas",
+        "true_answer": "Texas,",
+        "native_f1": 1.0,
+        "translated_f1": 1.0,
+        "agree_f1": 1.0,
+        "kl": 0.15915772318840027,
+        "top1_agree": true
+      }
+    ]
+  }
+}

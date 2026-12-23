@@ -1,0 +1,22 @@
+{
+  "small": "Qwen/Qwen3-0.6B",
+  "large": "Qwen/Qwen3-1.7B",
+  "pair": "0.6b-1.7b",
+  "devices": null,
+  "fit_args": {
+    "pair": "0.6b-1.7b",
+    "small": null,
+    "large": null,
+    "out": "/tmp/kt-mathe306-8105/run",
+    "devices": null,
+    "fit_device": null,
+    "keep_cache": false,
+    "cache_dir": "/tmp/kt-mathe306-8105/cache",
+    "n_calib": 64,
+    "seq_len": 1024,
+    "k": 8,
+    "lam": 0.01,
+    "group_size": 2,
+    "calib_text_file": "data/calib.txt"
+  }
+}

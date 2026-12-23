@@ -1,0 +1,19 @@
+{
+  "conditions": [
+    "prefill",
+    "sw_nofix",
+    "sw",
+    "nv",
+    "sw_doc",
+    "sw_timer"
+  ],
+  "native_prefix": 4,
+  "doc_tokens": 100,
+  "seed": 0,
+  "n_sessions": 20,
+  "stories_per_session": 4,
+  "max_q": 15,
+  "first": "L",
+  "max_new": 24,
+  "mapper_dtype": "bfloat16"
+}
