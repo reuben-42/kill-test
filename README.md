@@ -39,7 +39,7 @@
 | **Oracle version** | The signal computed with information you wouldn't have in real use (prefill's own surprise): the best it could do |
 | **Paired growth** | Each chat's late drift minus its *own* early drift, so harder chats don't skew the result |
 
-## The experiment (run v1)
+## Version 1: the experiment
 
 1. **Two models from the same family** whose notes have the same shape: Qwen3-0.6B and Qwen3-1.7B (one 12 GB GPU).
 2. **Built the translator** (our own implementation of Heo et al.'s method, not their code): both models read 64 web texts (FineWeb-Edu), and we learned a linear "dictionary" from one model's notes to the other's, in both directions.
@@ -50,7 +50,7 @@
 7. **Measured every turn:** F1, KL vs. prefill, and surprise.
 8. **Decision rules were written down before running** (`thresholds.json`), so the test was fair.
 
-## The graphs
+## Version 1: the graphs
 
 Run v1: `results/v1/results.jsonl` (20 chats), plots in `results/v1/analysis/`. Blue = segment-wise, red = naive.
 
@@ -74,7 +74,7 @@ Run v1: `results/v1/results.jsonl` (20 chats), plots in `results/v1/analysis/`. 
 - If the sign worked, the cloud would tilt up to the right. It is a shapeless blob around 0 with no tilt: **Spearman ρ = −0.01**.
 - **Reading:** the warning sign doesn't predict blur. It compares the model with its own recent average, so steady blur cancels out, and odd or hard questions raise surprise for reasons unrelated to the notes.
 
-## Paired growth test (run v1)
+## Version 1: paired growth test
 
 Does drift actually **grow** during a chat? For each chat: its average drift in turns 41+ minus its own average in turns 1–10. Comparing each chat with itself cancels out "some chats are just harder". If the 95% CI includes 0, growth isn't proven.
 
@@ -87,7 +87,7 @@ Segment-wise translation costs about 9 pp from the start (average F1 drift +9.2 
 
 **Note on the decision:** the rule written before run v1 asked whether late drift was *large* (over 3 pp), not whether it *grows*, and printed PIVOT. With the corrected rule (does it grow?), the same data gives **DROP**. Both mean the same thing for the project: a smart refresh over long chats has nothing to fix. The corrected rule is in `thresholds.json` for run v2.
 
-## Caveats
+## Version 1: caveats
 
 - **One small model pair** (Qwen3-0.6B ↔ 1.7B). Larger pairs may behave differently.
 - **Our own implementation** of Heo et al.'s translator, not their code, and not checked against their published results.
@@ -97,18 +97,107 @@ Segment-wise translation costs about 9 pp from the start (average F1 drift +9.2 
 - **KL can't be compared across model sizes**: a larger model's more confident predictions inflate it.
 - **Run v1's single-handoff check was broken**: it asked each story's first question with no example before it, so the 1.7B answered blanks (`____`, native F1 0.011) and `results/v1/handoff_report.json` is meaningless. Fixed for run v2.
 
-## Run v2: what changes (results pending)
+## Version 2: the experiment
 
-| Change | Why |
-|---|---|
-| **Positions 0–3 computed by the receiver:** the model about to answer makes its own notes for the first 4 tokens instead of using translated ones (`--native-prefix 4`) | Models park attention on the first tokens ("attention sinks"), so every later word depends on them, and their unusual values are likely translated badly |
-| **Control condition `sw_nofix`:** segment-wise without that fix, in the same run | Measures the fix's effect directly |
-| **`sw_doc`:** re-read the whole chat instead of receiving a translated page of 100+ tokens (a story). 4 re-reads per chat | Run v1's drift switched on exactly when a translated story was used |
-| **`sw_timer`:** re-read on fixed turns, the same number of times per chat as `sw_doc` (turns 12, 24, 36, 48 for a 60-turn chat) | Fair comparison: same number of re-reads, different timing |
-| **`check_handoff.py` asks the 3rd question**, with the story and first two Q&As as context | The v1 bug above; now matches the kill test's format |
-| **Decision rule asks whether drift grows** | See the note above |
+Same models, same 20 chats, same three basic versions and same measurements as v1. The translator was refit on 64 FineWeb-Edu texts (not the same 64 as v1), on one 16 GB GPU (RTX A4000). What changed:
 
-Six conditions in total: prefill, `sw_nofix`, `sw`, `nv`, `sw_doc`, `sw_timer`. Analysis adds `fig4_variants.png` (all segment-wise variants side by side, with tokens re-read) and two paired comparisons: fix vs. no fix, and re-read-after-a-long-page vs. timer.
+1. **Positions 0–3 are computed by the receiver:** the model about to answer makes its own notes for the first 4 tokens instead of using translated ones. Models park attention on the first tokens ("attention sinks"), so every later word depends on them.
+2. **Every chat was played 6 ways side by side:**
+
+   | Name | What happens at each handoff |
+   |---|---|
+   | **prefill** | Re-reads everything. Gold standard |
+   | **sw_nofix** | Segment-wise as in v1, with positions 0–3 translated. The control for change 1 |
+   | **sw** | Segment-wise with the positions 0–3 fix |
+   | **sw_timer** | `sw`, plus 4 evenly spaced full re-reads per chat |
+   | **sw_doc** | `sw`, plus a full re-read whenever the model would receive a translated page of 100+ tokens (a story). Also 4 per chat |
+   | **nv** | Naive, with the positions 0–3 fix |
+
+3. **`check_handoff.py` was fixed:** it asks the 3rd question, with the story and first two Q&As as context.
+4. **The decision rule asks whether drift *grows***, not whether it is large. It was written down before running (`thresholds.json`).
+
+## Version 2: the graphs
+
+Run v2: `results/v2/results_v2.jsonl` (20 chats), plots in `results/v2/analysis/`, full log in `results/v2/kill_test.log`.
+
+### 1. Does error build up over a long chat? (`fig1_drift_vs_turn.png`)
+
+![Drift vs. turn, v2](results/v2/analysis/fig1_drift_vs_turn.png)
+
+- **Axes and lines:** same as v1's graph. Blue = segment-wise (`sw`), red = naive (`nv`), both with the positions 0–3 fix.
+- **Left, F1 drift:** red climbs to ~45 within 10 turns, then moves between ~35 and ~65. Blue stays mostly between 3 and 15.
+- **Right, KL:** red rises to ~3.5 within 10 turns and then stays around 3–4, instead of climbing to ~12 as in v1. Blue stays below 1, drifting up slightly.
+- **Reading:** segment-wise is still far better than naive. Naive's KL no longer runs away, probably because of the positions 0–3 fix, but its answers are still mostly wrong (F1 0.23 vs. 0.66 for prefill).
+
+### 2. Does the "surprise" warning sign go up before the notes get blurry? (`fig3_signal.png`)
+
+![Signal vs. upcoming drift, v2](results/v2/analysis/fig3_signal.png)
+
+- **Axes and dots:** same as v1's graph.
+- Still a shapeless blob with no tilt: **Spearman ρ = −0.03**.
+- **Reading:** same result as v1. The warning sign doesn't predict blur.
+
+### 3. Which segment-wise variant works best? (`fig4_variants.png`)
+
+![Segment-wise variants, v2](results/v2/analysis/fig4_variants.png)
+
+- **Each bar:** one variant's average over the whole chat. **Lower is better**; 0 = as good as always re-reading. **Black lines:** 95% CI. **Left:** F1 drift. **Right:** KL.
+- **Grey vs. blue (positions 0–3 fix):** almost the same height.
+- **Orange vs. green (timer vs. re-read after a long page):** same number of re-reads, but green is far lower, and its F1 CI includes 0.
+- **Reading:** *when* you re-read matters more than *how often*. Re-reading right after a story removes nearly all the measured drift.
+
+## Version 2: paired growth test
+
+Same test as v1: each chat's turns 41+ minus its own turns 1–10.
+
+| | Growth in F1 drift (95% CI) | Growth in KL (95% CI) | Grows? |
+|---|---|---|---|
+| Segment-wise (`sw`) | +5.8 pp (−0.6 to +12.2) | +0.20 (+0.01 to +0.39) | **Not proven in F1**; small rise in KL |
+| Segment-wise, no fix (`sw_nofix`) | +5.1 pp (−1.9 to +12.3) | +0.23 (+0.03 to +0.43) | **Not proven in F1**; small rise in KL |
+| Timer (`sw_timer`) | +0.9 pp (−5.8 to +8.0) | +0.07 (−0.12 to +0.29) | **Not proven** |
+| Re-read after a long page (`sw_doc`) | +1.3 pp (−2.1 to +4.4) | +0.02 (−0.06 to +0.08) | **Not proven** |
+| Naive (`nv`) | +14.6 pp (+4.3 to +24.8) | +1.07 (+0.40 to +1.70) | **Yes** |
+
+**Decision: DROP**, by the rule set beforehand (F1 growth CI includes 0). It is a close call: the F1 CI only just includes 0, and KL shows a small rise. So build-up is *not proven*, which is not the same as *proven absent*. Chats again drift alike (p = 0.47).
+
+## Version 2: comparisons
+
+Average over the whole chat, compared within each chat. Positive = the second one is better.
+
+| Comparison | F1 (95% CI) | KL (95% CI) | Result |
+|---|---|---|---|
+| Positions 0–3: translated vs. fixed | +0.7 pp (−0.2 to +1.8) | +0.03 (+0.02 to +0.05) | Tiny KL gain, F1 gain not proven |
+| Timer vs. re-read after a long page | +5.1 pp (+3.3 to +7.0) | +0.25 (+0.20 to +0.30) | **Re-reading after a long page is better** |
+
+**Where the drift comes from** (`sw`): +14.5 pp when the answering model got the current story translated, +3.6 pp when it read that story itself.
+
+**Single handoff** (fixed check, 50 questions per direction):
+
+| Direction | F1, reads it itself | F1, translated notes | Kept |
+|---|---|---|---|
+| Small → large | 0.68 | 0.57 | 83% |
+| Large → small | 0.65 | 0.42 | 64% |
+
+**What `sw_doc` costs.** Its accuracy is nearly perfect, but it is not yet a saving. Average tokens per chat that the receivers read, not counting each new message:
+
+| Strategy | Tokens read | Average F1 drift |
+|---|---|---|
+| Re-read the whole chat at every turn | ~67,400 | 0 |
+| `sw_doc` | ~4,800 | +0.8 pp |
+| Each model keeps its own notes and reads only the pages it missed, no translator | **~2,200** | 0 |
+
+The last row is the baseline to beat: if both models can keep their own notes, which segment-wise needs anyway, simply reading the missed pages is cheaper than `sw_doc` *and* exact. Reading only the missed **long** pages and translating the short ones would take ~1,400 tokens, but that version has not been tested. Stories are about two thirds of the text here, so there is little left to save by translating the rest.
+
+**Bottom line:** the problem is not slow build-up but translating long, important pages. The useful question is which pages are safe to translate, not when to refresh.
+
+## Version 2: extra caveats
+
+The caveats above still apply (except the broken single-handoff check), plus:
+
+- **Same 20 chats as v1**, so v2 is a repeat with changes, not independent confirmation. As expected, `sw_nofix` matches v1's segment-wise (+9.5 vs. +9.2 pp).
+- **No "naive without the fix" control in v2.** Naive improved from v1 (average KL 6.5 → 3.2), but the translator was also refit on different texts, so the fix is the likely cause, not a proven one.
+- **`sw_doc` was tested where it should do well:** every long page is a story that the next questions are about. Chats with long but unimportant pages may look different.
+- **The large → small translator is weak** (64% kept), so part of the drift may be the translator rather than translation in general.
 
 ## How to run
 
